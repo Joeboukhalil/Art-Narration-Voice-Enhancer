@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Art Narration Voice Enhancer</title>
+
+<style>
+body{
+    margin:0;
+    background:#121212;
+    font-family:Arial, sans-serif;
+    color:white;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    min-height:100vh;
+}
+
+.container{
+    width:90%;
+    max-width:700px;
+    background:#1e1e1e;
+    padding:25px;
+    border-radius:20px;
+    box-shadow:0 0 20px rgba(0,0,0,0.5);
+}
+
+h1{
+    text-align:center;
+    margin-bottom:10px;
+}
+
+p{
+    text-align:center;
+    color:#bdbdbd;
+}
+
+input[type="file"]{
+    width:100%;
+    margin-top:20px;
+}
+
+.controls{
+    margin-top:25px;
+}
+
+label{
+    display:block;
+    margin-top:15px;
+    margin-bottom:5px;
+}
+
+input[type="range"]{
+    width:100%;
+}
+
+button{
+    width:100%;
+    margin-top:20px;
+    padding:14px;
+    border:none;
+    border-radius:12px;
+    background:#6d4c41;
+    color:white;
+    font-size:16px;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#8d6e63;
+}
+
+audio{
+    width:100%;
+    margin-top:20px;
+}
+
+.status{
+    margin-top:15px;
+    text-align:center;
+    color:#ccc;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Art Narration Voice Enhancer</h1>
+    <p>Makes your recording sound softer, warmer, and more like an art documentary narration.</p>
+
+    <input type="file" id="audioFile" accept="audio/*">
+
+    <div class="controls">
+
+        <label>Warm Voice Tone</label>
+        <input type="range" id="warmth" min="500" max="5000" value="1800">
+
+        <label>Softness</label>
+        <input type="range" id="softness" min="1000" max="12000" value="4500">
+
+        <label>Room Ambience</label>
+        <input type="range" id="reverb" min="0" max="1" step="0.1" value="0.2">
+
+        <label>Voice Depth</label>
+        <input type="range" id="depth" min="0.7" max="1.2" step="0.01" value="0.95">
+
+    </div>
+
+    <button id="processBtn">Create Art Narration Effect</button>
+
+    <audio id="audioPlayer" controls></audio>
+
+    <button id="downloadBtn" style="display:none;">Download Enhanced Audio</button>
+
+    <div class="status" id="status"></div>
+    
+    <h3>Convert your WebM recording to MP3 (Free & Browser-based)</h3>
+<ul>
+  <li><a href="https://online-audio-converter.com/" target="_blank">Online Audio Converter</a></li>
+  <li><a href="https://cloudconvert.com/webm-to-mp3" target="_blank">CloudConvert WebM to MP3</a></li>
+  <li><a href="https://convertio.co/webm-mp3/" target="_blank">Convertio WebM to MP3</a></li>
+  <li><a href="https://audio.online-convert.com/convert-to-mp3" target="_blank">Audio Converter Online</a></li>
+</ul>
+
+    
+</div>
+
+<script>
+let audioContext;
+let originalBuffer;
+let processedBlob;
+
+const audioFile = document.getElementById('audioFile');
+const processBtn = document.getElementById('processBtn');
+const audioPlayer = document.getElementById('audioPlayer');
+const downloadBtn = document.getElementById('downloadBtn');
+const status = document.getElementById('status');
+
+const warmth = document.getElementById('warmth');
+const softness = document.getElementById('softness');
+const reverb = document.getElementById('reverb');
+const depth = document.getElementById('depth');
+
+audioFile.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+    const arrayBuffer = await file.arrayBuffer();
+    originalBuffer = await audioContext.decodeAudioData(arrayBuffer);
+
+    status.innerText = 'Audio uploaded successfully.';
+});
+
+processBtn.addEventListener('click', async () => {
+
+    if (!originalBuffer) {
+        alert('Upload an audio file first.');
+        return;
+    }
+
+    status.innerText = 'Creating cinematic art narration effect...';
+
+    const offlineCtx = new OfflineAudioContext(
+        originalBuffer.numberOfChannels,
+        originalBuffer.length,
+        originalBuffer.sampleRate
+    );
+
+    const source = offlineCtx.createBufferSource();
+    source.buffer = originalBuffer;
+    source.playbackRate.value = depth.value;
+
+    // Warm low frequencies
+    const lowShelf = offlineCtx.createBiquadFilter();
+    lowShelf.type = 'lowshelf';
+    lowShelf.frequency.value = 250;
+    lowShelf.gain.value = 5;
+
+    // Softer highs
+    const lowpass = offlineCtx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = softness.value;
+
+    // Warm midrange voice
+    const peaking = offlineCtx.createBiquadFilter();
+    peaking.type = 'peaking';
+    peaking.frequency.value = warmth.value;
+    peaking.Q.value = 1;
+    peaking.gain.value = 4;
+
+    // Reverb effect
+    const convolver = offlineCtx.createConvolver();
+    convolver.buffer = createImpulseResponse(offlineCtx, 2, 2);
+
+    const dryGain = offlineCtx.createGain();
+    const wetGain = offlineCtx.createGain();
+
+    dryGain.gain.value = 1 - reverb.value;
+    wetGain.gain.value = reverb.value;
+
+    // Master gain
+    const masterGain = offlineCtx.createGain();
+    masterGain.gain.value = 1.1;
+
+    source.connect(lowShelf);
+    lowShelf.connect(peaking);
+    peaking.connect(lowpass);
+
+    lowpass.connect(dryGain);
+    lowpass.connect(convolver);
+
+    convolver.connect(wetGain);
+
+    dryGain.connect(masterGain);
+    wetGain.connect(masterGain);
+
+    masterGain.connect(offlineCtx.destination);
+
+    source.start(0);
+
+    const renderedBuffer = await offlineCtx.startRendering();
+
+    processedBlob = bufferToWave(renderedBuffer, renderedBuffer.length);
+
+    const url = URL.createObjectURL(processedBlob);
+
+    audioPlayer.src = url;
+
+    downloadBtn.style.display = 'block';
+
+    status.innerText = 'Art narration effect ready.';
+});
+
+function createImpulseResponse(context, duration, decay) {
+    const sampleRate = context.sampleRate;
+    const length = sampleRate * duration;
+    const impulse = context.createBuffer(2, length, sampleRate);
+
+    for (let channel = 0; channel < 2; channel++) {
+        const data = impulse.getChannelData(channel);
+
+        for (let i = 0; i < length; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+        }
+    }
+
+    return impulse;
+}
+
+function bufferToWave(abuffer, len) {
+    const numOfChan = abuffer.numberOfChannels;
+    const length = len * numOfChan * 2 + 44;
+    const buffer = new ArrayBuffer(length);
+    const view = new DataView(buffer);
+    const channels = [];
+
+    let offset = 0;
+    let pos = 0;
+
+    function setUint16(data) {
+        view.setUint16(pos, data, true);
+        pos += 2;
+    }
+
+    function setUint32(data) {
+        view.setUint32(pos, data, true);
+        pos += 4;
+    }
+
+    setUint32(0x46464952);
+    setUint32(length - 8);
+    setUint32(0x45564157);
+
+    setUint32(0x20746d66);
+    setUint32(16);
+    setUint16(1);
+    setUint16(numOfChan);
+    setUint32(abuffer.sampleRate);
+    setUint32(abuffer.sampleRate * 2 * numOfChan);
+    setUint16(numOfChan * 2);
+    setUint16(16);
+
+    setUint32(0x61746164);
+    setUint32(length - pos - 4);
+
+    for (let i = 0; i < abuffer.numberOfChannels; i++) {
+        channels.push(abuffer.getChannelData(i));
+    }
+
+    while (pos < length) {
+        for (let i = 0; i < numOfChan; i++) {
+            let sample = Math.max(-1, Math.min(1, channels[i][offset]));
+            sample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+            view.setInt16(pos, sample, true);
+            pos += 2;
+        }
+        offset++;
+    }
+
+    return new Blob([buffer], { type: 'audio/wav' });
+}
+
+downloadBtn.addEventListener('click', () => {
+
+    if (!processedBlob) return;
+
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(processedBlob);
+    a.download = 'art-narration-audio.wav';
+    a.click();
+});
+
+</script>
+
+</body>
+</html>
